@@ -54,3 +54,4 @@ an overview; the migration file is the source of truth.
 Early scaffold — routes exist but handlers are stubs. Next up: user
 registration (with password hashing) and profile retrieval wired to the
 database.
+
