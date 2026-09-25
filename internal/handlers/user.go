@@ -102,17 +102,15 @@ func (h *UserHandler) Register(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusCreated, user)
 }
 
-// GetProfile is still a stub — next step is to fetch a user by ID from
-// Postgres (join in sector, skills, work_experience) and return it,
-// excluding password_hash and raw phone (phone stays behind the
-// contact-request flow).
+// GetProfile fetches a user by ID.
 func (h *UserHandler) GetProfile(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
 
 	var user models.User
 	err := h.DB.QueryRow(r.Context(), `
-		SELECT id, email, full_name, role, bio, location, availability,
-		       profile_completeness, avatar_url, is_active, created_at, updated_at
+		SELECT id, email, full_name, role, COALESCE(bio, ''), COALESCE(location, ''),
+		       availability, profile_completeness, COALESCE(avatar_url, ''), is_active,
+		       created_at, updated_at
 		FROM users WHERE id = $1
 	`, id).Scan(
 		&user.ID, &user.Email, &user.FullName, &user.Role, &user.Bio,
