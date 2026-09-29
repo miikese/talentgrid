@@ -2,6 +2,7 @@ package middleware
 
 import (
 	"context"
+	"encoding/json"
 	"net/http"
 	"strings"
 
@@ -15,7 +16,14 @@ const (
 	RoleKey   contextKey = "role"
 )
 
-// RequireAuth returns middleware that verifies a "Authorization: Bearer <token>"
+func unauthorized(w http.ResponseWriter, message string) {
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("WWW-Authenticate", "Bearer")
+	w.WriteHeader(http.StatusUnauthorized)
+	json.NewEncoder(w).Encode(map[string]string{"error": message})
+}
+
+// RequireAuth returns middleware that verifies an "Authorization: Bearer <token>"
 // header against the given JWT secret, rejecting the request with 401 if it's
 // missing or invalid, and otherwise attaching the user ID and role to the
 // request context for downstream handlers to read.
@@ -23,15 +31,15 @@ func RequireAuth(secret string) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			authHeader := r.Header.Get("Authorization")
-			if authHeader == "" || !strings.HasPrefix(authHeader, "Bearer ") {
-				http.Error(w, `{"error":"missing or invalid Authorization header"}`, http.StatusUnauthorized)
+			if !strings.HasPrefix(authHeader, "Bearer ") {
+				unauthorized(w, "missing or invalid Authorization header")
 				return
 			}
 
-			tokenString := strings.TrimPrefix(authHeader, "Bearer ")
+			tokenString := strings.TrimSpace(strings.TrimPrefix(authHeader, "Bearer "))
 			claims, err := auth.ParseToken(tokenString, secret)
-			if err != nil {
-				http.Error(w, `{"error":"invalid or expired token"}`, http.StatusUnauthorized)
+			if err != nil || claims.UserID == "" {
+				unauthorized(w, "invalid or expired token")
 				return
 			}
 

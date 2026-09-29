@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
@@ -12,7 +13,6 @@ import (
 	"golang.org/x/crypto/bcrypt"
 
 	"github.com/miikese/talentgrid/internal/auth"
-	"github.com/miikese/talentgrid/internal/middleware"
 	"github.com/miikese/talentgrid/internal/models"
 )
 
@@ -52,8 +52,7 @@ func writeError(w http.ResponseWriter, status int, message string) {
 // Register creates a new user account.
 func (h *UserHandler) Register(w http.ResponseWriter, r *http.Request) {
 	var req registerRequest
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		writeError(w, http.StatusBadRequest, "invalid JSON body")
+	if !decodeJSON(w, r, &req) {
 		return
 	}
 
@@ -62,7 +61,7 @@ func (h *UserHandler) Register(w http.ResponseWriter, r *http.Request) {
 	req.Role = strings.TrimSpace(strings.ToLower(req.Role))
 
 	// ---- Validation ----
-	if req.Email == "" || !strings.Contains(req.Email, "@") {
+	if req.Email == "" || !strings.Contains(req.Email, "@") || len(req.Email) > 254 {
 		writeError(w, http.StatusBadRequest, "a valid email is required")
 		return
 	}
@@ -70,8 +69,13 @@ func (h *UserHandler) Register(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "password must be at least 8 characters")
 		return
 	}
-	if req.FullName == "" {
-		writeError(w, http.StatusBadRequest, "full_name is required")
+	// bcrypt only uses the first 72 bytes and rejects longer input outright.
+	if len(req.Password) > 72 {
+		writeError(w, http.StatusBadRequest, "password must be at most 72 bytes")
+		return
+	}
+	if req.FullName == "" || utf8.RuneCountInString(req.FullName) > 100 {
+		writeError(w, http.StatusBadRequest, "full_name is required (max 100 characters)")
 		return
 	}
 	if req.Role != "talent" && req.Role != "client" {
@@ -114,8 +118,7 @@ func (h *UserHandler) Register(w http.ResponseWriter, r *http.Request) {
 // Login verifies email + password and returns a signed JWT on success.
 func (h *UserHandler) Login(w http.ResponseWriter, r *http.Request) {
 	var req loginRequest
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		writeError(w, http.StatusBadRequest, "invalid JSON body")
+	if !decodeJSON(w, r, &req) {
 		return
 	}
 	req.Email = strings.TrimSpace(strings.ToLower(req.Email))
@@ -145,13 +148,15 @@ func (h *UserHandler) Login(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if !isActive {
-		writeError(w, http.StatusForbidden, "this account has been deactivated")
+	if err := bcrypt.CompareHashAndPassword([]byte(passwordHash), []byte(req.Password)); err != nil {
+		writeError(w, http.StatusUnauthorized, invalidMsg)
 		return
 	}
 
-	if err := bcrypt.CompareHashAndPassword([]byte(passwordHash), []byte(req.Password)); err != nil {
-		writeError(w, http.StatusUnauthorized, invalidMsg)
+	// Checked after the password so a deactivated account's existence isn't
+	// revealed to someone who doesn't know its password.
+	if !isActive {
+		writeError(w, http.StatusForbidden, "this account has been deactivated")
 		return
 	}
 
@@ -165,98 +170,4 @@ func (h *UserHandler) Login(w http.ResponseWriter, r *http.Request) {
 		"token": token,
 		"role":  role,
 	})
-}
-
-// GetProfile fetches a user by ID (public — no auth required to view a profile).
-func (h *UserHandler) GetProfile(w http.ResponseWriter, r *http.Request) {
-	id := r.PathValue("id")
-	h.fetchAndWriteUser(w, r, id)
-}
-
-// GetMe returns the profile of the currently authenticated user, identified
-// via the JWT the RequireAuth middleware already verified.
-func (h *UserHandler) GetMe(w http.ResponseWriter, r *http.Request) {
-	userID, ok := r.Context().Value(middleware.UserIDKey).(string)
-	if !ok || userID == "" {
-		writeError(w, http.StatusUnauthorized, "not authenticated")
-		return
-	}
-	h.fetchAndWriteUser(w, r, userID)
-}
-
-// setSectorRequest is the expected JSON body for PUT /api/me/sector.
-type setSectorRequest struct {
-	SectorID    int  `json:"sector_id"`
-	SubsectorID *int `json:"subsector_id"` // optional — null if the sector has no subsector chosen
-}
-
-// SetSector lets the authenticated user choose (or change) their primary
-// sector and, optionally, subsector. Upserts into user_sector since a user
-// has at most one sector row (PRIMARY KEY(user_id)).
-func (h *UserHandler) SetSector(w http.ResponseWriter, r *http.Request) {
-	userID, ok := r.Context().Value(middleware.UserIDKey).(string)
-	if !ok || userID == "" {
-		writeError(w, http.StatusUnauthorized, "not authenticated")
-		return
-	}
-
-	var req setSectorRequest
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		writeError(w, http.StatusBadRequest, "invalid JSON body")
-		return
-	}
-	if req.SectorID == 0 {
-		writeError(w, http.StatusBadRequest, "sector_id is required")
-		return
-	}
-
-	_, err := h.DB.Exec(r.Context(), `
-		INSERT INTO user_sector (user_id, sector_id, subsector_id)
-		VALUES ($1, $2, $3)
-		ON CONFLICT (user_id) DO UPDATE
-		SET sector_id = EXCLUDED.sector_id, subsector_id = EXCLUDED.subsector_id
-	`, userID, req.SectorID, req.SubsectorID)
-
-	if err != nil {
-		var pgErr *pgconn.PgError
-		// 23503 = foreign_key_violation — covers both "sector_id doesn't
-		// exist" and "subsector_id doesn't belong to that sector" (the
-		// latter is caught by the composite FK on user_sector).
-		if errors.As(err, &pgErr) && pgErr.Code == "23503" {
-			writeError(w, http.StatusBadRequest, "invalid sector or subsector")
-			return
-		}
-		writeError(w, http.StatusInternalServerError, "could not update sector")
-		return
-	}
-
-	writeJSON(w, http.StatusOK, map[string]any{
-		"sector_id":    req.SectorID,
-		"subsector_id": req.SubsectorID,
-	})
-}
-
-func (h *UserHandler) fetchAndWriteUser(w http.ResponseWriter, r *http.Request, id string) {
-	var user models.User
-	err := h.DB.QueryRow(r.Context(), `
-		SELECT id, email, full_name, role, COALESCE(bio, ''), COALESCE(location, ''),
-		       availability, profile_completeness, COALESCE(avatar_url, ''), is_active,
-		       created_at, updated_at
-		FROM users WHERE id = $1
-	`, id).Scan(
-		&user.ID, &user.Email, &user.FullName, &user.Role, &user.Bio,
-		&user.Location, &user.Availability, &user.ProfileCompleteness,
-		&user.AvatarURL, &user.IsActive, &user.CreatedAt, &user.UpdatedAt,
-	)
-
-	if err != nil {
-		if errors.Is(err, pgx.ErrNoRows) {
-			writeError(w, http.StatusNotFound, "user not found")
-			return
-		}
-		writeError(w, http.StatusInternalServerError, "could not fetch user")
-		return
-	}
-
-	writeJSON(w, http.StatusOK, user)
 }
