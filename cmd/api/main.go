@@ -31,6 +31,11 @@ func main() {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /health", handlers.HealthCheck)
 
+	// Serve the frontend (web/index.html and friends) at "/". Go's router
+	// matches the more specific "/api/..." and "/health" patterns first
+	// regardless of registration order, so this never shadows the API.
+	mux.Handle("/", http.FileServer(http.Dir("web")))
+
 	// ---- Public routes ----
 	mux.HandleFunc("POST /api/users/register", userHandler.Register)
 	mux.HandleFunc("POST /api/users/login", userHandler.Login)
@@ -38,15 +43,22 @@ func main() {
 	mux.HandleFunc("GET /api/sectors", catalogHandler.ListSectors)
 	mux.HandleFunc("GET /api/skills", catalogHandler.ListSkills)
 	mux.HandleFunc("GET /api/talent", catalogHandler.ListTalent) // browse/search talent
+	mux.HandleFunc("POST /api/users/reactivate", userHandler.ReactivateAccount)
+	mux.HandleFunc("POST /api/support", userHandler.SubmitSupportMessage) // works logged in or anonymous
 
 	// ---- Protected routes: require "Authorization: Bearer <token>" ----
 	mux.Handle("GET /api/me", protected(userHandler.GetMe))
 	mux.Handle("PATCH /api/me", protected(userHandler.UpdateProfile))
+	mux.Handle("PATCH /api/me/password", protected(userHandler.ChangePassword))
+	mux.Handle("POST /api/me/deactivate", protected(userHandler.DeactivateAccount))
 	mux.Handle("PUT /api/me/sector", protected(userHandler.SetSector))
 	mux.Handle("PUT /api/me/skills", protected(userHandler.SetSkills))
 	mux.Handle("POST /api/me/experience", protected(userHandler.AddExperience))
 	mux.Handle("PUT /api/me/experience/{id}", protected(userHandler.UpdateExperience))
 	mux.Handle("DELETE /api/me/experience/{id}", protected(userHandler.DeleteExperience))
+	mux.Handle("POST /api/talent/{id}/contact-request", protected(userHandler.CreateContactRequest))
+	mux.Handle("GET /api/me/contact-requests", protected(userHandler.ListMyContactRequests))
+	mux.Handle("PATCH /api/me/contact-requests/{id}", protected(userHandler.RespondContactRequest))
 
 	srv := &http.Server{
 		Addr:              ":" + cfg.Port,
