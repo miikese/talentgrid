@@ -23,6 +23,7 @@ jobs:
       - run: go test ./...
       - run: go vet ./...
       - run: go build -o bin/talentgrid ./cmd/api
+      - run: go build -o bin/admin ./cmd/admin
       - name: Database-backed API journeys
         env:
           DATABASE_URL: postgres://talentgrid:test-password@127.0.0.1:5432/talentgrid_test?sslmode=disable
@@ -32,8 +33,15 @@ jobs:
         run: |
           ./bin/talentgrid > /tmp/talentgrid.log 2>&1 &
           python3 scripts/api-check.py
+          python3 scripts/careers-check.py
       - name: Real browser journeys
+        env:
+          DATABASE_URL: postgres://talentgrid:test-password@127.0.0.1:5432/talentgrid_test?sslmode=disable
+          JWT_SECRET: test-secret-at-least-thirty-two-bytes-long
+          AUTO_MIGRATE: "true"
+          PORT: "3102"
         run: |
           python3 -m pip install playwright
           python3 -m playwright install --with-deps chromium
           python3 scripts/browser-check.py
+          python3 scripts/careers-browser-check.py

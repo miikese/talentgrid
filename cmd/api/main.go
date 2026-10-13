@@ -52,6 +52,24 @@ func main() {
 	mux.HandleFunc("POST /api/users/reactivate", userHandler.ReactivateAccount)
 	mux.HandleFunc("POST /api/support", userHandler.SubmitSupportMessage) // works logged in or anonymous
 
+	mux.HandleFunc("GET /api/jobs", userHandler.ListJobs)
+	mux.HandleFunc("GET /api/jobs/{id}", userHandler.GetJob)
+	mux.Handle("GET /api/employer/jobs", protected(userHandler.ListJobs))
+	mux.Handle("GET /api/admin/jobs", protected(userHandler.ListJobs))
+	mux.Handle("GET /api/employer/profile", protected(userHandler.EmployerProfile))
+	mux.Handle("PUT /api/employer/profile", protected(userHandler.EmployerProfile))
+	mux.Handle("POST /api/employer/jobs", protected(userHandler.SaveJob))
+	mux.Handle("PUT /api/employer/jobs/{id}", protected(userHandler.SaveJob))
+	mux.Handle("PATCH /api/employer/jobs/{id}", protected(userHandler.JobStatus))
+	mux.Handle("PATCH /api/admin/jobs/{id}", protected(userHandler.JobStatus))
+	mux.Handle("POST /api/jobs/{id}/applications", protected(userHandler.ApplyForJob))
+	mux.Handle("GET /api/me/applications", protected(userHandler.ListApplications))
+	mux.Handle("GET /api/employer/jobs/{id}/applications", protected(userHandler.ListApplications))
+	mux.Handle("PATCH /api/me/applications/{id}", protected(userHandler.UpdateApplication))
+	mux.Handle("GET /api/admin/dashboard", protected(userHandler.AdminDashboard))
+	mux.Handle("GET /api/admin/users", protected(userHandler.AdminUsers))
+	mux.Handle("PATCH /api/admin/users/{id}", protected(userHandler.AdminUsers))
+
 	// ---- Protected routes: require "Authorization: Bearer <token>" ----
 	mux.Handle("GET /api/me", protected(userHandler.GetMe))
 	mux.Handle("PATCH /api/me", protected(userHandler.UpdateProfile))

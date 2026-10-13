@@ -128,13 +128,14 @@ func (h *UserHandler) Login(w http.ResponseWriter, r *http.Request) {
 		passwordHash string
 		role         string
 		isActive     bool
+		isSuspended  bool
 		tokenVersion int
 	)
 
 	err := h.DB.QueryRow(r.Context(), `
-		SELECT id, password_hash, role, is_active, token_version
+		SELECT id, password_hash, role, is_active, is_suspended, token_version
 		FROM users WHERE LOWER(email) = $1
-	`, req.Email).Scan(&userID, &passwordHash, &role, &isActive, &tokenVersion)
+	`, req.Email).Scan(&userID, &passwordHash, &role, &isActive, &isSuspended, &tokenVersion)
 
 	// Deliberately vague error for both "no such user" and "wrong password" —
 	// distinguishing them lets an attacker enumerate valid emails.
@@ -151,6 +152,11 @@ func (h *UserHandler) Login(w http.ResponseWriter, r *http.Request) {
 
 	if err := bcrypt.CompareHashAndPassword([]byte(passwordHash), []byte(req.Password)); err != nil {
 		writeError(w, http.StatusUnauthorized, invalidMsg)
+		return
+	}
+
+	if isSuspended {
+		writeError(w, 403, "this account is suspended; contact support")
 		return
 	}
 

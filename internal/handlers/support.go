@@ -28,6 +28,10 @@ func (h *UserHandler) optionalUserID(r *http.Request) string {
 	if err != nil {
 		return ""
 	}
+	var active bool
+	if err := h.DB.QueryRow(r.Context(), "SELECT is_active AND NOT is_suspended AND token_version=$2 FROM users WHERE id=$1", claims.UserID, claims.TokenVersion).Scan(&active); err != nil || !active {
+		return ""
+	}
 	return claims.UserID
 }
 
@@ -74,6 +78,6 @@ func (h *UserHandler) SubmitSupportMessage(w http.ResponseWriter, r *http.Reques
 
 	writeJSON(w, http.StatusCreated, map[string]string{
 		"id":      id,
-		"message": "your message has been received — we'll get back to you by email",
+		"message": "your message has been saved for support review",
 	})
 }

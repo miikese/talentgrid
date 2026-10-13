@@ -1,6 +1,7 @@
 package middleware
 
 import (
+	"context"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"net/http"
 )
@@ -12,12 +13,13 @@ func RequireActiveAccount(pool *pgxpool.Pool) func(http.Handler) http.Handler {
 			id, _ := r.Context().Value(UserIDKey).(string)
 			version, _ := r.Context().Value(TokenVersionKey).(int)
 			var active bool
-			err := pool.QueryRow(r.Context(), "SELECT is_active AND token_version=$2 FROM users WHERE id=$1", id, version).Scan(&active)
+			var role string
+			err := pool.QueryRow(r.Context(), "SELECT is_active AND NOT is_suspended AND token_version=$2,role::text FROM users WHERE id=$1", id, version).Scan(&active, &role)
 			if err != nil || !active {
 				unauthorized(w, "session expired; please sign in again")
 				return
 			}
-			next.ServeHTTP(w, r)
+			next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), RoleKey, role)))
 		})
 	}
 }

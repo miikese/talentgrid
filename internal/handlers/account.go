@@ -92,11 +92,12 @@ func (h *UserHandler) ReactivateAccount(w http.ResponseWriter, r *http.Request) 
 		passwordHash string
 		role         string
 		isActive     bool
+		isSuspended  bool
 		tokenVersion int
 	)
 	err := h.DB.QueryRow(r.Context(), `
-		SELECT id, password_hash, role, is_active, token_version FROM users WHERE LOWER(email) = LOWER($1)
-	`, req.Email).Scan(&userID, &passwordHash, &role, &isActive, &tokenVersion)
+		SELECT id, password_hash, role, is_active, is_suspended, token_version FROM users WHERE LOWER(email) = LOWER($1)
+	`, req.Email).Scan(&userID, &passwordHash, &role, &isActive, &isSuspended, &tokenVersion)
 
 	invalidMsg := "invalid email or password"
 	if err != nil || bcrypt.CompareHashAndPassword([]byte(passwordHash), []byte(req.Password)) != nil {
@@ -104,6 +105,10 @@ func (h *UserHandler) ReactivateAccount(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 
+	if isSuspended {
+		writeError(w, 403, "this account is suspended; contact support")
+		return
+	}
 	if !isActive {
 		if _, err := h.DB.Exec(r.Context(), `UPDATE users SET is_active = true WHERE id = $1`, userID); err != nil {
 			writeError(w, http.StatusInternalServerError, "could not reactivate account")

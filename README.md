@@ -29,7 +29,7 @@ The script starts a PostgreSQL container, generates a private `.env` with a rand
 
 To use an existing PostgreSQL instance, copy `.env.example` to `.env`, configure `DATABASE_URL`, generate a secret with `python3 -c 'import secrets; print(secrets.token_hex(32))'`, and run `go run ./cmd/api`. `.env` is ignored. `HOST` defaults to `127.0.0.1`; configure it deliberately for deployment.
 
-`AUTO_MIGRATE=true` applies every unrecorded SQL file in `migrations/` in a transaction. Use it on a **new database**. For an existing database where migrations 0001–0003 were applied manually, keep `AUTO_MIGRATE=false` and apply `0004_session_version.sql` with `psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f migrations/0004_session_version.sql`. This preserves existing data; don't rerun the initial schema over it.
+`AUTO_MIGRATE=true` applies every unrecorded SQL file in `migrations/` in a transaction. Use it on a **new database**. For an existing database where migrations 0001–0003 were applied manually, keep `AUTO_MIGRATE=false` and apply `0004_session_version.sql`, then `0005_jobs.sql`, using `psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f <migration-file>`. This preserves existing data; don't rerun the initial schema over it.
 
 ## Checks
 
@@ -48,7 +48,7 @@ For browser checks, install Python Playwright and Chromium in a virtual environm
 python3 scripts/browser-check.py
 ```
 
-`CHROME_PATH` selects an existing Chromium executable; `SCREENSHOT_DIR` selects the screenshot folder (default `tmp/screenshots`, ignored). Checked locally: registration and role validation, public profile privacy, sector/skill search, contact ownership and consent, password revocation, account lifecycle, persistent shortlists, comparison, saved searches, profile links, login and mobile width. Five Go tests cover token validation and strict JSON parsing; the scripts exercise real PostgreSQL and browser behavior.
+`CHROME_PATH` selects an existing Chromium executable; `SCREENSHOT_DIR` selects the screenshot folder (default `tmp/screenshots`, ignored). Checked locally: registration and role validation, public profile privacy, sector/skill search, contact ownership and consent, password revocation, account lifecycle, persistent shortlists, comparison, saved searches, profile links, login and mobile width. Eight Go tests cover token validation, strict JSON parsing, job validation, safe URLs and hiring transitions; the scripts exercise real PostgreSQL and browser behavior.
 
 ## Structure
 
@@ -72,3 +72,27 @@ Protected endpoints use `Authorization: Bearer <token>`. Public routes include `
 Set a unique JWT secret and production database credentials, use HTTPS, back up PostgreSQL, and place authentication/support endpoints behind a production rate limiter. The browser currently stores its token in localStorage. Email verification, password recovery, currency selection, identity/skill verification and session management via secure cookies are further product work. No production-readiness or verified-professional claim is made.
 
 The current improvements and checks were AI-assisted at the repository owner's request.
+
+## Careers and employer hiring
+
+**Find Jobs** is a public board with title/company/skill text search, location, sector, work style, employment type and experience-level filters. Listings show responsibilities, requirements, benefits, application deadlines and optional salaries with an explicit currency and pay period.
+
+Employers register using the employer/client account option. After login, **Employer hub** lets them save a company profile, create/edit drafts, submit jobs for administrator review, close listings, and manage applicants. Jobs are private until an admin publishes them. Rejected jobs can be corrected and resubmitted. Editing company details returns its published listings to review, so reviewed company context cannot be changed unnoticed.
+
+Job seekers apply using a cover letter and optional HTTPS portfolio/CV link. They explicitly consent to sharing their profile and contact details with that employer. **My applications** tracks applied, shortlisted, interview, offered, rejected and withdrawn stages. Employers can see candidates only for their own jobs; withdrawn applications no longer expose private letters, CV links or contact details. Duplicate and expired/closed applications are rejected.
+
+**Admin dashboard** reviews job submissions, counts platform activity, and suspends/restores member access. Suspensions revoke sessions and hide public listings; password-based self-reactivation cannot override a suspension. Workspace roles are checked on the server.
+
+### Create an administrator
+
+Run on the server, from the project root:
+
+```sh
+go run ./cmd/admin -email owner@example.com -name "Platform owner"
+```
+
+Enter the password at the hidden prompt. This creates or updates the account, hashes its password with bcrypt, activates the admin role, and revokes earlier sessions. Nothing is written to source code. Public registration always rejects the admin role. Administrator accounts exist in the configured database; Git does not contain account credentials or production accounts.
+
+New APIs: public `GET /api/jobs` and `/api/jobs/{id}`; authenticated company/job tools under `/api/employer`; applicant tools under `/api/me/applications`; and review/access tools under `/api/admin`.
+
+Run `python3 scripts/careers-check.py` for database permission/privacy checks and `python3 scripts/careers-browser-check.py` for the three-role browser journey. Build `bin/admin` first, or the scripts fall back to `go run ./cmd/admin`. The scripts create disposable test administrators; never run them against customer data. GitHub Actions runs both careers checks alongside the existing checks.

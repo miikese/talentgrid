@@ -76,11 +76,18 @@ function renderNav() {
   const nav = document.getElementById("nav");
   let items = [
     ["browse", "Browse Talent"],
+    ["jobs", "Find Jobs"],
     ["shortlist", "My shortlist"],
     ["support", "Support"],
   ];
   if (state.loggedIn()) {
     items.splice(1, 0, ["profile", "My Profile"], ["requests", "Requests"]);
+    if (state.role === "client")
+      items.splice(1, 0, ["employer", "Employer hub"]);
+    if (state.role === "talent")
+      items.splice(1, 0, ["applications", "My applications"]);
+    if (state.role === "admin")
+      items.splice(1, 0, ["admin", "Admin dashboard"]);
     items.push(["logout", "Log out"]);
   } else {
     items.push(["login", "Log in"], ["register", "Register"]);
@@ -133,6 +140,13 @@ function render() {
       support: renderSupport,
       shortlist: renderShortlist,
       talent: renderTalentDetail,
+      jobs: renderJobs,
+      job: renderJobDetail,
+      employer: renderEmployer,
+      "job-edit": renderJobEditor,
+      applications: renderApplications,
+      applicants: renderApplicants,
+      admin: renderAdmin,
     }[current.route] || renderBrowse;
   fn(app).catch((e) => {
     app.innerHTML = msgHtml(e.message, "error");
@@ -535,7 +549,13 @@ async function renderLogin(app) {
       });
       state.token = res.token;
       state.role = res.role;
-      go("profile");
+      go(
+        res.role === "admin"
+          ? "admin"
+          : res.role === "client"
+            ? "employer"
+            : "profile",
+      );
     } catch (e) {
       msgBox.innerHTML = msgHtml(e.message, "error");
       if (e.status === 403) {
@@ -548,7 +568,13 @@ async function renderLogin(app) {
             });
             state.token = res.token;
             state.role = res.role;
-            go("profile");
+            go(
+              res.role === "admin"
+                ? "admin"
+                : res.role === "client"
+                  ? "employer"
+                  : "profile",
+            );
           } catch (e2) {
             msgBox.innerHTML = msgHtml(e2.message, "error");
           }
@@ -568,7 +594,7 @@ async function renderRegister(app) {
       <label>Email</label><input id="r-email" type="email">
       <label>Password (min 8 characters)</label><input id="r-pass" type="password">
       <label>I am a…</label>
-      <select id="r-role"><option value="talent">Talent looking for work</option><option value="client">Client looking to hire</option></select>
+      <select id="r-role"><option value="talent">Talent looking for work</option><option value="client">Employer / client looking to hire</option></select>
       <button class="btn" id="r-submit">Create account</button>
     </div>
   `;
@@ -966,6 +992,13 @@ function routeFromHash() {
       "support",
       "talent",
       "shortlist",
+      "jobs",
+      "job",
+      "employer",
+      "job-edit",
+      "applications",
+      "applicants",
+      "admin",
     ].includes(r)
       ? r
       : "browse",

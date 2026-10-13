@@ -1,0 +1,55 @@
+#!/usr/bin/env python3
+"""Run on a disposable local database: permission, privacy and full hiring API journeys."""
+from careers_support import CareersFixtures,request
+f=CareersFixtures()
+try:
+ employer=f.account('client');other=f.account('client');seeker=f.account('talent');admin=f.account('admin');job=f.job_data()
+ request('/api/admin/dashboard',expected=401);request('/api/admin/dashboard',token=employer['token'],expected=403)
+ request('/api/employer/jobs','POST',job,seeker['token'],403)
+ request('/api/employer/jobs','POST',job,employer['token'],400)
+ request('/api/employer/profile','PUT',{'company_name':'Careers QA company '+f.marker,'website':'https://example.com','description':'Temporary employer test profile.','location':'Otukpo'},employer['token'])
+ request('/api/employer/jobs','POST',{**job,'salary_max':-1},employer['token'],400)
+ saved=request('/api/employer/jobs','POST',job,employer['token'],201);id=saved['id'];f.jobs.append((employer['token'],id))
+ request('/api/jobs/'+id,expected=404)
+ assert not any(j['id']==id for j in request('/api/jobs')['data'])
+ request('/api/jobs/'+id,token=seeker['token'],expected=404)
+ request('/api/employer/profile','PUT',{'company_name':'Other QA company '+f.marker},other['token'])
+ request('/api/employer/jobs/'+id,'PUT',job,other['token'],404)
+ request('/api/employer/jobs/'+id,'PATCH',{'status':'published'},employer['token'],409)
+ request('/api/employer/jobs/'+id,'PATCH',{'status':'pending'},employer['token'])
+ request('/api/admin/jobs/'+id,'PATCH',{'status':'published','note':'Reviewed automated fixture for API validation.'},employer['token'],403)
+ request('/api/admin/jobs/'+id,'PATCH',{'status':'rejected','note':'Please clarify these requirements before publication.'},admin['token'])
+ request('/api/employer/jobs/'+id,'PUT',job,employer['token'])
+ request('/api/employer/jobs/'+id,'PATCH',{'status':'pending'},employer['token'])
+ request('/api/admin/jobs/'+id,'PATCH',{'status':'published','note':'Reviewed automated fixture for API validation.'},admin['token'])
+ public=request('/api/jobs/'+id);assert public['salary_currency']=='NGN' and 'email' not in public and 'employer_id' not in public
+ assert any(j['id']==id for j in request('/api/jobs?q='+f.marker+'&work_style=remote')['data'])
+ request('/api/employer/jobs/'+id,'PUT',job,employer['token'],400)
+ application={'cover_letter':'I would like to help build accessible community software.','portfolio_url':'https://example.com/portfolio','consent':True}
+ request('/api/jobs/'+id+'/applications','POST',{**application,'consent':False},seeker['token'],400)
+ request('/api/jobs/'+id+'/applications','POST',application,employer['token'],403)
+ a=request('/api/jobs/'+id+'/applications','POST',application,seeker['token'],201)
+ request('/api/jobs/'+id+'/applications','POST',application,seeker['token'],409)
+ request('/api/employer/jobs/'+id+'/applications',token=other['token'],expected=404)
+ request('/api/me/applications/'+a['id'],'PATCH',{'status':'shortlisted'},other['token'],404)
+ candidates=request('/api/employer/jobs/'+id+'/applications',token=employer['token'])['applications'];assert candidates[0]['email']==seeker['email']
+ request('/api/me/applications/'+a['id'],'PATCH',{'status':'shortlisted'},employer['token'])
+ assert request('/api/me/applications',token=seeker['token'])['applications'][0]['status']=='shortlisted'
+ request('/api/me/applications/'+a['id'],'PATCH',{'status':'withdrawn'},seeker['token'])
+ assert 'email' not in request('/api/employer/jobs/'+id+'/applications',token=employer['token'])['applications'][0]
+ request('/api/me/applications/'+a['id'],'PATCH',{'status':'offered'},employer['token'],409)
+ request('/api/employer/profile','PUT',{'company_name':'Updated QA company '+f.marker},employer['token'])
+ assert not any(j['id']==id for j in request('/api/jobs')['data'])
+ request('/api/admin/jobs/'+id,'PATCH',{'status':'published','note':'Company change reviewed for automated validation.'},admin['token'])
+ request('/api/admin/users/'+employer['id'],'PATCH',{'active':False},admin['token'])
+ request('/api/me',token=employer['token'],expected=401)
+ request('/api/users/login','POST',{'email':employer['email'],'password':f.password},expected=403)
+ request('/api/users/reactivate','POST',{'email':employer['email'],'password':f.password},expected=403)
+ assert not any(j['id']==id for j in request('/api/jobs')['data'])
+ request('/api/admin/users/'+admin['id'],'PATCH',{'active':False},admin['token'],400)
+ request('/api/admin/users/'+employer['id'],'PATCH',{'active':True},admin['token'])
+ employer['token']=request('/api/users/login','POST',{'email':employer['email'],'password':f.password})['token'];f.jobs=[(employer['token'],id)]
+ request('/api/employer/jobs/'+id,'PATCH',{'status':'closed'},employer['token'])
+ request('/api/jobs/'+id+'/applications','POST',application,seeker['token'],409)
+ print('PASS: employer setup, job validation, draft privacy, ownership, review/rejection/publication, salary/search, application consent/duplicates, candidate privacy, stages/withdrawal, suspension/revocation and closed listings')
+finally:f.close()

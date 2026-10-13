@@ -84,7 +84,7 @@ func (h *UserHandler) loadProfile(ctx context.Context, id string, owner bool) (*
 		SELECT id::text, email, COALESCE(phone, ''), full_name, role::text,
 		       COALESCE(bio, ''), COALESCE(location, ''), COALESCE(remote_pref::text, ''),
 		       COALESCE(availability::text, ''), rate_min, rate_max, rate_type::text,
-		       COALESCE(avatar_url, ''), profile_completeness, is_active, created_at
+		       COALESCE(avatar_url, ''), profile_completeness, (is_active AND NOT is_suspended), created_at
 		FROM users WHERE id = $1
 	`, id).Scan(&p.ID, &email, &phone, &p.FullName, &p.Role,
 		&p.Bio, &p.Location, &p.RemotePref,

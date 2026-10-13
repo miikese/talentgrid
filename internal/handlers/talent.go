@@ -121,7 +121,7 @@ func (h *CatalogHandler) ListTalent(w http.ResponseWriter, r *http.Request) {
 
 	// Build the WHERE clause with positional args — user input is never
 	// concatenated into the SQL text.
-	where := []string{"u.role = 'talent'", "u.is_active"}
+	where := []string{"u.role = 'talent'", "u.is_active", "NOT u.is_suspended"}
 	var args []any
 	arg := func(v any) string {
 		args = append(args, v)

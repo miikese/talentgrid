@@ -60,7 +60,7 @@ func (h *UserHandler) CreateContactRequest(w http.ResponseWriter, r *http.Reques
 	// "talent_id ... is not talent" error.
 	var exists bool
 	if err := h.DB.QueryRow(r.Context(), `
-		SELECT EXISTS(SELECT 1 FROM users WHERE id = $1 AND role = 'talent' AND is_active)
+		SELECT EXISTS(SELECT 1 FROM users WHERE id = $1 AND role = 'talent' AND is_active AND NOT is_suspended)
 	`, talentID).Scan(&exists); err != nil {
 		writeError(w, http.StatusInternalServerError, "could not verify talent")
 		return
@@ -133,8 +133,8 @@ func (h *UserHandler) ListMyContactRequests(w http.ResponseWriter, r *http.Reque
 	query := `
 		SELECT cr.id::text, cr.client_id::text, cr.talent_id::text, COALESCE(cr.message, ''),
 		       cr.status::text, cr.created_at, cr.responded_at, ` + otherNameCol + `,
- CASE WHEN cr.status='approved' AND talent.is_active THEN talent.email ELSE '' END,
- CASE WHEN cr.status='approved' AND talent.is_active THEN COALESCE(talent.phone,'') ELSE '' END
+ CASE WHEN cr.status='approved' AND talent.is_active AND NOT talent.is_suspended THEN talent.email ELSE '' END,
+ CASE WHEN cr.status='approved' AND talent.is_active AND NOT talent.is_suspended THEN COALESCE(talent.phone,'') ELSE '' END
 		FROM contact_requests cr
 		JOIN users talent ON talent.id = cr.talent_id
 		JOIN users client ON client.id = cr.client_id
