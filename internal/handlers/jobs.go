@@ -41,7 +41,7 @@ func requireEmployer(w http.ResponseWriter, r *http.Request) (string, bool) {
 		writeError(w, 401, "sign in to continue")
 		return "", false
 	}
-	if role != "client" {
+	if role != "client" && role != "admin" {
 		writeError(w, 403, "an employer account is required")
 		return "", false
 	}
@@ -393,7 +393,7 @@ func (h *UserHandler) JobStatus(w http.ResponseWriter, r *http.Request) {
 		if !requireAdmin(w, r) {
 			return
 		}
-	} else if role != "client" {
+	} else if role != "client" && role != "admin" {
 		writeError(w, 403, "an employer account is required")
 		return
 	}

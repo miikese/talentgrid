@@ -169,7 +169,7 @@ func (h *UserHandler) UpdateApplication(w http.ResponseWriter, r *http.Request) 
 			if in.Status != "withdrawn" || contains([]string{"rejected", "withdrawn"}, status) {
 				return errors.New("this application cannot be withdrawn")
 			}
-		} else if role == "client" {
+		} else if role == "client" || role == "admin" {
 			if owner != user {
 				return pgx.ErrNoRows
 			}

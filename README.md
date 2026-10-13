@@ -96,3 +96,5 @@ Enter the password at the hidden prompt. This creates or updates the account, ha
 New APIs: public `GET /api/jobs` and `/api/jobs/{id}`; authenticated company/job tools under `/api/employer`; applicant tools under `/api/me/applications`; and review/access tools under `/api/admin`.
 
 Run `python3 scripts/careers-check.py` for database permission/privacy checks and `python3 scripts/careers-browser-check.py` for the three-role browser journey. Build `bin/admin` first, or the scripts fall back to `go run ./cmd/admin`. The scripts create disposable test administrators; never run them against customer data. GitHub Actions runs both careers checks alongside the existing checks.
+
+**Post a Job** is always visible in the main navigation, including when signed out. It guides organisations to employer registration and preselects the employer account type. Employers and platform administrators can add their own organisation profile and post vacancies. Every job card displays its organisation name, and the job editor identifies the organisation being posted for. Admin hiring tools remain scoped to the admin account’s own vacancies and applicants.

@@ -6,6 +6,8 @@ try:
  employer=f.account('client');other=f.account('client');seeker=f.account('talent');admin=f.account('admin');job=f.job_data()
  request('/api/admin/dashboard',expected=401);request('/api/admin/dashboard',token=employer['token'],expected=403)
  request('/api/employer/jobs','POST',job,seeker['token'],403)
+ request('/api/employer/profile','PUT',{'company_name':'Admin-owned QA organisation '+f.marker},admin['token'])
+ admin_job=request('/api/employer/jobs','POST',job,admin['token'],201);f.jobs.append((admin['token'],admin_job['id']))
  request('/api/employer/jobs','POST',job,employer['token'],400)
  request('/api/employer/profile','PUT',{'company_name':'Careers QA company '+f.marker,'website':'https://example.com','description':'Temporary employer test profile.','location':'Otukpo'},employer['token'])
  request('/api/employer/jobs','POST',{**job,'salary_max':-1},employer['token'],400)
@@ -31,6 +33,7 @@ try:
  a=request('/api/jobs/'+id+'/applications','POST',application,seeker['token'],201)
  request('/api/jobs/'+id+'/applications','POST',application,seeker['token'],409)
  request('/api/employer/jobs/'+id+'/applications',token=other['token'],expected=404)
+ request('/api/employer/jobs/'+id+'/applications',token=admin['token'],expected=404)
  request('/api/me/applications/'+a['id'],'PATCH',{'status':'shortlisted'},other['token'],404)
  candidates=request('/api/employer/jobs/'+id+'/applications',token=employer['token'])['applications'];assert candidates[0]['email']==seeker['email']
  request('/api/me/applications/'+a['id'],'PATCH',{'status':'shortlisted'},employer['token'])

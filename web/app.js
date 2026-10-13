@@ -77,13 +77,13 @@ function renderNav() {
   let items = [
     ["browse", "Browse Talent"],
     ["jobs", "Find Jobs"],
+    ["employer", "Post a Job"],
     ["shortlist", "My shortlist"],
     ["support", "Support"],
   ];
   if (state.loggedIn()) {
     items.splice(1, 0, ["profile", "My Profile"], ["requests", "Requests"]);
-    if (state.role === "client")
-      items.splice(1, 0, ["employer", "Employer hub"]);
+
     if (state.role === "talent")
       items.splice(1, 0, ["applications", "My applications"]);
     if (state.role === "admin")
@@ -598,6 +598,10 @@ async function renderRegister(app) {
       <button class="btn" id="r-submit">Create account</button>
     </div>
   `;
+  if (current.param === "employer") {
+    document.getElementById("r-role").value = "client";
+    app.querySelector("h2").textContent = "Register your employer account";
+  }
   document.getElementById("r-submit").onclick = async () => {
     const msgBox = document.getElementById("reg-msg");
     try {
