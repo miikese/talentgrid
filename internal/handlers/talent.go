@@ -17,6 +17,7 @@ type talentSummary struct {
 	RateMin             *float64   `json:"rate_min"`
 	RateMax             *float64   `json:"rate_max"`
 	RateType            *string    `json:"rate_type"`
+	RemotePref          string     `json:"remote_pref"`
 	AvatarURL           string     `json:"avatar_url"`
 	ProfileCompleteness int        `json:"profile_completeness"`
 	Sector              *refOut    `json:"sector"`
@@ -61,6 +62,17 @@ func (h *CatalogHandler) ListTalent(w http.ResponseWriter, r *http.Request) {
 	location := strings.TrimSpace(qp.Get("location"))
 	availability := strings.TrimSpace(qp.Get("availability"))
 	text := strings.TrimSpace(qp.Get("q"))
+	remote := strings.TrimSpace(qp.Get("remote"))
+	order := qp.Get("sort")
+	sortSQL := map[string]string{"": "u.profile_completeness DESC, u.created_at DESC, u.id", "profile": "u.profile_completeness DESC, u.created_at DESC, u.id", "recent": "u.created_at DESC, u.id", "name": "LOWER(u.full_name), u.id"}[order]
+	if sortSQL == "" {
+		writeError(w, 400, "sort must be profile, recent or name")
+		return
+	}
+	if remote != "" && !contains([]string{"remote", "onsite", "hybrid", "any"}, remote) {
+		writeError(w, 400, "invalid work preference")
+		return
+	}
 
 	if subsector != "" && sector == "" {
 		writeError(w, http.StatusBadRequest, "subsector requires sector")
@@ -127,8 +139,11 @@ func (h *CatalogHandler) ListTalent(w http.ResponseWriter, r *http.Request) {
 	if availability != "" {
 		where = append(where, "u.availability = "+arg(availability)+"::availability_status")
 	}
+	if remote != "" {
+		where = append(where, "u.remote_pref = "+arg(remote)+"::remote_preference")
+	}
 	if text != "" {
-		where = append(where, "u.search_vector @@ websearch_to_tsquery('english', "+arg(text)+"::text)")
+		where = append(where, "(u.search_vector @@ websearch_to_tsquery('english', "+arg(text)+"::text) OR u.full_name ILIKE "+arg("%"+likeEscaper.Replace(text)+"%")+" ESCAPE '\\' OR EXISTS (SELECT 1 FROM user_skills qs JOIN skills sk ON sk.id=qs.skill_id WHERE qs.user_id=u.id AND sk.name ILIKE "+arg("%"+likeEscaper.Replace(text)+"%")+" ESCAPE '\\'))")
 	}
 	if len(skillNames) > 0 {
 		names := arg(skillNames)
@@ -158,9 +173,9 @@ func (h *CatalogHandler) ListTalent(w http.ResponseWriter, r *http.Request) {
 	rows, err := h.DB.Query(r.Context(), `
 		SELECT u.id::text, u.full_name, COALESCE(u.bio, ''), COALESCE(u.location, ''),
 		       COALESCE(u.availability::text, ''), u.rate_min, u.rate_max, u.rate_type::text,
-		       COALESCE(u.avatar_url, ''), u.profile_completeness,
+		       COALESCE(u.avatar_url, ''), u.profile_completeness, COALESCE(u.remote_pref::text, ''),
 		       sec.id, sec.name, sec.slug, sub.id, sub.name, sub.slug`+fromWhere+`
-		ORDER BY u.profile_completeness DESC, u.created_at DESC, u.id
+		ORDER BY `+sortSQL+`
 		LIMIT `+arg(limit)+` OFFSET `+arg(offset), args...)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "could not search talent")
@@ -180,7 +195,7 @@ func (h *CatalogHandler) ListTalent(w http.ResponseWriter, r *http.Request) {
 			subName, subSlug *string
 		)
 		if err := rows.Scan(&t.ID, &t.FullName, &t.Bio, &t.Location, &t.Availability,
-			&t.RateMin, &t.RateMax, &t.RateType, &t.AvatarURL, &pc,
+			&t.RateMin, &t.RateMax, &t.RateType, &t.AvatarURL, &pc, &t.RemotePref,
 			&secID, &secName, &secSlug, &subID, &subName, &subSlug); err != nil {
 			writeError(w, http.StatusInternalServerError, "could not read search results")
 			return

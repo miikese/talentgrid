@@ -286,9 +286,11 @@ func (h *UserHandler) UpdateProfile(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	r.Body = http.MaxBytesReader(w, r.Body, maxBodyBytes)
 	var raw map[string]json.RawMessage
-	if err := json.NewDecoder(r.Body).Decode(&raw); err != nil || raw == nil {
+	if !decodeJSON(w, r, &raw) {
+		return
+	}
+	if raw == nil {
 		writeError(w, http.StatusBadRequest, "invalid JSON body: expected a JSON object")
 		return
 	}

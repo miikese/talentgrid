@@ -9,13 +9,14 @@ import (
 
 // Claims embedded in every TalentGrid JWT.
 type Claims struct {
-	UserID string `json:"user_id"`
-	Role   string `json:"role"`
+	UserID       string `json:"user_id"`
+	Role         string `json:"role"`
+	TokenVersion int    `json:"token_version"`
 	jwt.RegisteredClaims
 }
 
 // GenerateToken creates a signed JWT for the given user, valid for 24 hours.
-func GenerateToken(userID, role, secret string) (string, error) {
+func GenerateToken(userID, role, secret string, versions ...int) (string, error) {
 	claims := Claims{
 		UserID: userID,
 		Role:   role,
@@ -23,6 +24,9 @@ func GenerateToken(userID, role, secret string) (string, error) {
 			ExpiresAt: jwt.NewNumericDate(time.Now().Add(24 * time.Hour)),
 			IssuedAt:  jwt.NewNumericDate(time.Now()),
 		},
+	}
+	if len(versions) > 0 {
+		claims.TokenVersion = versions[0]
 	}
 	token := jwt.NewWithClaims(jwt.SigningMethodHS256, claims)
 	return token.SignedString([]byte(secret))
@@ -32,11 +36,8 @@ func GenerateToken(userID, role, secret string) (string, error) {
 func ParseToken(tokenString, secret string) (*Claims, error) {
 	claims := &Claims{}
 	token, err := jwt.ParseWithClaims(tokenString, claims, func(t *jwt.Token) (interface{}, error) {
-		if _, ok := t.Method.(*jwt.SigningMethodHMAC); !ok {
-			return nil, errors.New("unexpected signing method")
-		}
 		return []byte(secret), nil
-	})
+	}, jwt.WithValidMethods([]string{"HS256"}), jwt.WithExpirationRequired())
 	if err != nil {
 		return nil, err
 	}

@@ -128,12 +128,13 @@ func (h *UserHandler) Login(w http.ResponseWriter, r *http.Request) {
 		passwordHash string
 		role         string
 		isActive     bool
+		tokenVersion int
 	)
 
 	err := h.DB.QueryRow(r.Context(), `
-		SELECT id, password_hash, role, is_active
+		SELECT id, password_hash, role, is_active, token_version
 		FROM users WHERE LOWER(email) = $1
-	`, req.Email).Scan(&userID, &passwordHash, &role, &isActive)
+	`, req.Email).Scan(&userID, &passwordHash, &role, &isActive, &tokenVersion)
 
 	// Deliberately vague error for both "no such user" and "wrong password" —
 	// distinguishing them lets an attacker enumerate valid emails.
@@ -160,7 +161,7 @@ func (h *UserHandler) Login(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	token, err := auth.GenerateToken(userID, role, h.JWTSecret)
+	token, err := auth.GenerateToken(userID, role, h.JWTSecret, tokenVersion)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "could not generate token")
 		return

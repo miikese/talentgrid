@@ -1,0 +1,18 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: talentgrid
+      POSTGRES_USER: talentgrid
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-talentgrid-local-only}
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - talentgrid_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U talentgrid -d talentgrid"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+volumes:
+  talentgrid_data:

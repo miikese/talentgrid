@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"net/http"
 	"regexp"
 
@@ -32,7 +33,7 @@ func decodeJSON(w http.ResponseWriter, r *http.Request, dst any) bool {
 		writeError(w, http.StatusBadRequest, "invalid JSON body: "+err.Error())
 		return false
 	}
-	if dec.More() {
+	if err := dec.Decode(new(any)); err != io.EOF {
 		writeError(w, http.StatusBadRequest, "invalid JSON body: unexpected data after JSON object")
 		return false
 	}

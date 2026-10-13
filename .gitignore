@@ -4,3 +4,8 @@ tmp/
 bin/
 /talentgrid
 .DS_Store
+
+.local-state/
+
+__pycache__/
+*.pyc

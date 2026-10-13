@@ -1,90 +1,74 @@
 # TalentGrid
 
-A sector-based talent directory built with Go and PostgreSQL. Professionals maintain a profile, skills, and work experience; clients discover talent through sector, skill, location, availability, and text filters.
+Find your people. Build what matters.
 
-**Status: in development.** The current source contains application handlers and a browser interface, beyond the original scaffold. This documentation reflects source review on 9 October 2026; it does not claim a verified production deployment or a completed database-backed test suite.
+A sector-based directory for independent professionals and clients, built with Go 1.22+, PostgreSQL 16, and a responsive browser interface. Public discovery keeps email and phone private; a professional explicitly approves a client's request before sharing those details.
 
-## What the source includes
+## What works
 
-- Talent/client registration, bcrypt password hashing, login, and JWT authentication.
-- Public talent profiles and an authenticated personal profile; public profile responses omit email and phone.
-- Profile editing, sector/subsector selection, skills, work-experience records, and profile-completeness calculation.
-- Paginated discovery with sector, skill, location, availability, and text filters, using parameterized PostgreSQL queries.
-- Contact-request creation, inboxes, and response routes.
-- Password changes, account deactivation/reactivation, and support-message storage.
-- A browser interface served by the Go application, plus a JSON health endpoint.
+- Registration, bcrypt password hashing, login, private profile editing, sector/subsector, skills and work experience.
+- Search by name, bio, skill, sector, location, availability and work style; all requested skills must match. Sort by completeness, newest profiles or name, with pagination.
+- Device-local shortlists for 12 professionals, live comparison of up to three public profiles, eight named saved searches, and shareable profile links.
+- Contact requests, duplicate prevention, ownership checks, approve/decline, and contact details visible only to the approved client while the professional's account remains active.
+- Password change and account deactivation invalidate all existing sessions. Reactivation requires the account password.
+- Strong secret validation, size-limited JSON, restricted JWT algorithm and expiry, and response security headers.
+- A warm, distinct visual design, keyboard access, mobile layouts, useful empty states and retry controls.
+- Transactional, versioned migrations with a startup lock, local setup, unit tests, database-backed API journeys and browser checks.
 
-Support messages are stored in the database. This repository does not establish that outbound support email delivery is implemented.
+Profile completeness is a description of supplied information, not identity or skill verification. Listed rates currently have no currency field; confirm currency with the professional. Support messages are stored in PostgreSQL; outbound email delivery is not implemented. Shortlists/searches are shared by people using this browser and disappear when browser storage is cleared.
 
-## Stack and structure
+## Start locally
 
-Go (`net/http`), PostgreSQL (`pgx`), JWT, bcrypt, and HTML/CSS/JavaScript.
+With Go, Python 3 and Docker installed:
 
-```text
-cmd/api/               Server entry point and route registration
-internal/auth/         JWT creation and verification
-internal/config/       Environment configuration
-internal/db/           PostgreSQL connection pool
-internal/handlers/     Accounts, profiles, discovery, contact and support
-internal/middleware/   Authentication
-internal/models/       Domain records
-migrations/            Numbered SQL schema and seed files
-web/index.html         Browser interface
+```sh
+./scripts/local.sh
 ```
 
-The SQL migrations are the authoritative schema. Do not duplicate their definitions in documentation.
+The script starts a PostgreSQL container, generates a private `.env` with a random JWT secret, and starts the app at **http://127.0.0.1:3102**. The container's default development password is `talentgrid-local-only`; keep the container bound to loopback. Data survives container restarts in a Docker volume. Stop the app with Ctrl+C; stop PostgreSQL with `docker compose stop`. Do not remove the volume unless you intend to delete its data.
 
-## Local setup
+To use an existing PostgreSQL instance, copy `.env.example` to `.env`, configure `DATABASE_URL`, generate a secret with `python3 -c 'import secrets; print(secrets.token_hex(32))'`, and run `go run ./cmd/api`. `.env` is ignored. `HOST` defaults to `127.0.0.1`; configure it deliberately for deployment.
 
-Install Go compatible with `go.mod`, PostgreSQL, and the `psql` client. Run commands from the repository root.
+`AUTO_MIGRATE=true` applies every unrecorded SQL file in `migrations/` in a transaction. Use it on a **new database**. For an existing database where migrations 0001–0003 were applied manually, keep `AUTO_MIGRATE=false` and apply `0004_session_version.sql` with `psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f migrations/0004_session_version.sql`. This preserves existing data; don't rerun the initial schema over it.
 
-1. Copy `.env.example` to `.env`, then configure a real local `DATABASE_URL` and a strong `JWT_SECRET`. Keep `.env` out of Git.
-2. Create the configured database, then apply all three migrations in order:
-
-   ```sh
-   psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f migrations/0001_init.sql
-   psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f migrations/0002_seed_sectors.sql
-   psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f migrations/0003_support.sql
-   ```
-
-   For these shell commands, export `DATABASE_URL` in the shell; configuring the application's `.env` alone does not export it for `psql`.
-
-3. Resolve the dependencies and start the application:
-
-   ```sh
-   go mod tidy
-   go run ./cmd/api
-   ```
-
-4. Open the configured port in the browser (the existing setup uses http://localhost:8080) and check `/health`.
-
-Use a different `PORT` if another local application already uses 8080.
-
-## API overview
-
-| Area | Routes |
-| --- | --- |
-| Health | `GET /health` |
-| Accounts | `POST /api/users/register`, `POST /api/users/login`, `POST /api/users/reactivate` |
-| Discovery | `GET /api/talent`, `GET /api/sectors`, `GET /api/skills`, `GET /api/users/{id}` |
-| Personal profile | `GET/PATCH /api/me`, `PUT /api/me/sector`, `PUT /api/me/skills` |
-| Experience | `POST /api/me/experience`, `PUT/DELETE /api/me/experience/{id}` |
-| Contact requests | `POST /api/talent/{id}/contact-request`, `GET /api/me/contact-requests`, `PATCH /api/me/contact-requests/{id}` |
-| Account management | `PATCH /api/me/password`, `POST /api/me/deactivate` |
-| Support | `POST /api/support` |
-
-Protected routes require `Authorization: Bearer <token>`. Public registration accepts `talent` and `client`, with administrative accounts excluded from self-service registration.
-
-## Validation and next steps
-
-Before presenting the application as ready for public use, complete a reproducible database-backed build and test pass for registration/login, profile privacy and ownership, search/pagination, experience operations, contact permissions, and account lifecycle. Review authentication-token revocation, abuse controls, and operational configuration. Add deployment and backup documentation once validated.
-
-Useful development commands:
+## Checks
 
 ```sh
 go test ./...
 go vet ./...
-go build ./cmd/api
+go build -o bin/talentgrid ./cmd/api
+python3 scripts/api-check.py
 ```
 
-The current tree does not include automated test files; a test command reporting no tests is not proof that user flows work.
+Run the API/browser scripts against a local **test database**, not customer data. They create clearly named test accounts and deactivate them after checking. Set `TALENTGRID_URL` if using a different port. GitHub Actions starts PostgreSQL and runs Go checks plus the API journeys.
+
+For browser checks, install Python Playwright and Chromium in a virtual environment, then run:
+
+```sh
+python3 scripts/browser-check.py
+```
+
+`CHROME_PATH` selects an existing Chromium executable; `SCREENSHOT_DIR` selects the screenshot folder (default `tmp/screenshots`, ignored). Checked locally: registration and role validation, public profile privacy, sector/skill search, contact ownership and consent, password revocation, account lifecycle, persistent shortlists, comparison, saved searches, profile links, login and mobile width. Five Go tests cover token validation and strict JSON parsing; the scripts exercise real PostgreSQL and browser behavior.
+
+## Structure
+
+```text
+cmd/api/                 Server and route registration
+internal/auth/           JWT signing and verification
+internal/config/         Runtime configuration
+internal/db/             PostgreSQL pool and migration runner
+internal/handlers/       Accounts, profiles, search, contacts, support
+internal/middleware/     Authentication and live session revocation
+migrations/              Authoritative SQL schema and catalog seeds
+web/                     HTML, CSS and JavaScript
+scripts/                 Local startup and API/browser checks
+compose.yaml             Loopback PostgreSQL development service
+```
+
+Protected endpoints use `Authorization: Bearer <token>`. Public routes include `/api/talent`, `/api/users/{id}`, `/api/sectors`, `/api/skills`, registration, login, reactivation and support. Account routes under `/api/me` cover profile editing, skills, sector, experience, requests, password change and deactivation. `/health` checks the running process.
+
+## Before public deployment
+
+Set a unique JWT secret and production database credentials, use HTTPS, back up PostgreSQL, and place authentication/support endpoints behind a production rate limiter. The browser currently stores its token in localStorage. Email verification, password recovery, currency selection, identity/skill verification and session management via secure cookies are further product work. No production-readiness or verified-professional claim is made.
+
+The current improvements and checks were AI-assisted at the repository owner's request.

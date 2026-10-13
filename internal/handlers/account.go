@@ -53,7 +53,7 @@ func (h *UserHandler) ChangePassword(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "could not process new password")
 		return
 	}
-	if _, err := h.DB.Exec(r.Context(), `UPDATE users SET password_hash = $1 WHERE id = $2`, string(newHash), userID); err != nil {
+	if _, err := h.DB.Exec(r.Context(), `UPDATE users SET password_hash = $1, token_version=token_version+1 WHERE id = $2`, string(newHash), userID); err != nil {
 		writeError(w, http.StatusInternalServerError, "could not update password")
 		return
 	}
@@ -69,7 +69,7 @@ func (h *UserHandler) DeactivateAccount(w http.ResponseWriter, r *http.Request) 
 		writeError(w, http.StatusUnauthorized, "not authenticated")
 		return
 	}
-	if _, err := h.DB.Exec(r.Context(), `UPDATE users SET is_active = false WHERE id = $1`, userID); err != nil {
+	if _, err := h.DB.Exec(r.Context(), `UPDATE users SET is_active = false, token_version=token_version+1 WHERE id = $1`, userID); err != nil {
 		writeError(w, http.StatusInternalServerError, "could not deactivate account")
 		return
 	}
@@ -92,10 +92,11 @@ func (h *UserHandler) ReactivateAccount(w http.ResponseWriter, r *http.Request) 
 		passwordHash string
 		role         string
 		isActive     bool
+		tokenVersion int
 	)
 	err := h.DB.QueryRow(r.Context(), `
-		SELECT id, password_hash, role, is_active FROM users WHERE LOWER(email) = LOWER($1)
-	`, req.Email).Scan(&userID, &passwordHash, &role, &isActive)
+		SELECT id, password_hash, role, is_active, token_version FROM users WHERE LOWER(email) = LOWER($1)
+	`, req.Email).Scan(&userID, &passwordHash, &role, &isActive, &tokenVersion)
 
 	invalidMsg := "invalid email or password"
 	if err != nil || bcrypt.CompareHashAndPassword([]byte(passwordHash), []byte(req.Password)) != nil {
@@ -110,7 +111,7 @@ func (h *UserHandler) ReactivateAccount(w http.ResponseWriter, r *http.Request) 
 		}
 	}
 
-	token, err := auth.GenerateToken(userID, role, h.JWTSecret)
+	token, err := auth.GenerateToken(userID, role, h.JWTSecret, tokenVersion)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "could not generate token")
 		return

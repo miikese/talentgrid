@@ -12,8 +12,9 @@ import (
 type contextKey string
 
 const (
-	UserIDKey contextKey = "user_id"
-	RoleKey   contextKey = "role"
+	UserIDKey       contextKey = "user_id"
+	RoleKey         contextKey = "role"
+	TokenVersionKey contextKey = "token_version"
 )
 
 func unauthorized(w http.ResponseWriter, message string) {
@@ -45,6 +46,7 @@ func RequireAuth(secret string) func(http.Handler) http.Handler {
 
 			ctx := context.WithValue(r.Context(), UserIDKey, claims.UserID)
 			ctx = context.WithValue(ctx, RoleKey, claims.Role)
+			ctx = context.WithValue(ctx, TokenVersionKey, claims.TokenVersion)
 			next.ServeHTTP(w, r.WithContext(ctx))
 		})
 	}

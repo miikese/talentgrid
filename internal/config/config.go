@@ -12,6 +12,8 @@ type Config struct {
 	Port        string
 	DatabaseURL string
 	JWTSecret   string
+	Host        string
+	AutoMigrate bool
 }
 
 // Load reads a .env file (if present) and required environment variables.
@@ -26,13 +28,15 @@ func Load() (*Config, error) {
 		Port:        getEnv("PORT", "8080"),
 		DatabaseURL: os.Getenv("DATABASE_URL"),
 		JWTSecret:   os.Getenv("JWT_SECRET"),
+		Host:        getEnv("HOST", "127.0.0.1"),
+		AutoMigrate: os.Getenv("AUTO_MIGRATE") == "true",
 	}
 
 	if cfg.DatabaseURL == "" {
 		return nil, fmt.Errorf("DATABASE_URL is not set")
 	}
-	if cfg.JWTSecret == "" {
-		return nil, fmt.Errorf("JWT_SECRET is not set")
+	if len(cfg.JWTSecret) < 32 {
+		return nil, fmt.Errorf("JWT_SECRET must contain at least 32 bytes")
 	}
 
 	return cfg, nil

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"log"
 	"net/http"
 	"time"
@@ -23,10 +24,15 @@ func main() {
 	}
 	defer pool.Close()
 
+	if cfg.AutoMigrate {
+		if err := db.Migrate(context.Background(), pool, "migrations"); err != nil {
+			log.Fatalf("migration error: %v", err)
+		}
+	}
 	userHandler := handlers.NewUserHandler(pool, cfg.JWTSecret)
 	catalogHandler := handlers.NewCatalogHandler(pool)
 	requireAuth := middleware.RequireAuth(cfg.JWTSecret)
-	protected := func(h http.HandlerFunc) http.Handler { return requireAuth(h) }
+	protected := func(h http.HandlerFunc) http.Handler { return requireAuth(middleware.RequireActiveAccount(pool)(h)) }
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /health", handlers.HealthCheck)
@@ -61,8 +67,16 @@ func main() {
 	mux.Handle("PATCH /api/me/contact-requests/{id}", protected(userHandler.RespondContactRequest))
 
 	srv := &http.Server{
-		Addr:              ":" + cfg.Port,
-		Handler:           mux,
+		Addr: cfg.Host + ":" + cfg.Port,
+		Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("X-Content-Type-Options", "nosniff")
+			w.Header().Set("Referrer-Policy", "strict-origin-when-cross-origin")
+			w.Header().Set("X-Frame-Options", "DENY")
+			if len(r.URL.Path) >= 5 && r.URL.Path[:5] == "/api/" {
+				w.Header().Set("Cache-Control", "no-store")
+			}
+			mux.ServeHTTP(w, r)
+		}),
 		ReadHeaderTimeout: 10 * time.Second,
 		ReadTimeout:       30 * time.Second,
 		WriteTimeout:      30 * time.Second,

@@ -19,6 +19,8 @@ type contactRequestOut struct {
 	Status      string     `json:"status"`
 	CreatedAt   time.Time  `json:"created_at"`
 	RespondedAt *time.Time `json:"responded_at"`
+	TalentEmail string     `json:"talent_email,omitempty"`
+	TalentPhone string     `json:"talent_phone,omitempty"`
 }
 
 type createContactRequestIn struct {
@@ -130,7 +132,9 @@ func (h *UserHandler) ListMyContactRequests(w http.ResponseWriter, r *http.Reque
 
 	query := `
 		SELECT cr.id::text, cr.client_id::text, cr.talent_id::text, COALESCE(cr.message, ''),
-		       cr.status::text, cr.created_at, cr.responded_at, ` + otherNameCol + `
+		       cr.status::text, cr.created_at, cr.responded_at, ` + otherNameCol + `,
+ CASE WHEN cr.status='approved' AND talent.is_active THEN talent.email ELSE '' END,
+ CASE WHEN cr.status='approved' AND talent.is_active THEN COALESCE(talent.phone,'') ELSE '' END
 		FROM contact_requests cr
 		JOIN users talent ON talent.id = cr.talent_id
 		JOIN users client ON client.id = cr.client_id
@@ -153,9 +157,14 @@ func (h *UserHandler) ListMyContactRequests(w http.ResponseWriter, r *http.Reque
 	out := []contactRequestOut{}
 	for rows.Next() {
 		var c contactRequestOut
-		if err := rows.Scan(&c.ID, &c.ClientID, &c.TalentID, &c.Message, &c.Status, &c.CreatedAt, &c.RespondedAt, &c.OtherName); err != nil {
+		var email, phone string
+		if err := rows.Scan(&c.ID, &c.ClientID, &c.TalentID, &c.Message, &c.Status, &c.CreatedAt, &c.RespondedAt, &c.OtherName, &email, &phone); err != nil {
 			writeError(w, http.StatusInternalServerError, "could not read contact requests")
 			return
+		}
+		if role == "client" && c.Status == "approved" {
+			c.TalentEmail = email
+			c.TalentPhone = phone
 		}
 		out = append(out, c)
 	}
