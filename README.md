@@ -48,6 +48,10 @@ For browser checks, install Python Playwright and Chromium in a virtual environm
 python3 scripts/browser-check.py
 ```
 
+Search responses are applied only while their request and results panel are current. A delayed talent search cannot replace newer results or dismiss their loading state; a job search from before a reset cannot overwrite the new result count.
+
+Run the deterministic regression separately with `python3 scripts/search-race-check.py`. It serves repository assets through browser interception and controls delayed API responses. It requires Playwright and Chromium, uses `CHROME_PATH` when set, and does not start a server or touch a database.
+
 `CHROME_PATH` selects an existing Chromium executable; `SCREENSHOT_DIR` selects the screenshot folder (default `tmp/screenshots`, ignored). Checked locally: registration and role validation, public profile privacy, sector/skill search, contact ownership and consent, password revocation, account lifecycle, persistent shortlists, comparison, saved searches, profile links, login and mobile width. Eight Go tests cover token validation, strict JSON parsing, job validation, safe URLs and hiring transitions; the scripts exercise real PostgreSQL and browser behavior.
 
 ## Structure

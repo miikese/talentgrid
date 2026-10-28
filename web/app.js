@@ -321,8 +321,10 @@ async function renderBrowse(app) {
         renderBrowse(app);
       }),
   );
+  let resultsRun = 0;
   await loadResults();
   async function loadResults() {
+    const run = ++resultsRun;
     const box = document.getElementById("results"),
       label = document.getElementById("result-label");
     box.setAttribute("aria-busy", "true");
@@ -333,8 +335,8 @@ async function renderBrowse(app) {
     });
     try {
       const res = await api("/api/talent?" + qs);
-      if (!box.isConnected) return;
-      label.textContent = `${res.total} ${res.total === 1 ? "professional" : "professionals"} found${browseState.skill ? " · Matching all requested skills" : ""}`;
+      if (run !== resultsRun || !box.isConnected) return;
+      label.textContent = `${res.total} ${res.total === 1 ? "professional" : "professionals"} found${qs.get("skill") ? " · Matching all requested skills" : ""}`;
       box.innerHTML = res.data.length
         ? `<div class="talent-grid">${res.data.map(talentCard).join("")}</div><div class="pager"><button class="btn secondary" id="prev" ${res.page <= 1 ? "disabled" : ""}>← Previous</button><span class="meta">Page ${res.page} of ${Math.max(1, Math.ceil(res.total / res.limit))}</span><button class="btn secondary" id="next" ${res.page * res.limit >= res.total ? "disabled" : ""}>Next →</button></div>`
         : `<div class="empty-state"><span>✦</span><h3>${res.total ? "No profiles on this page." : "A little room for new possibilities."}</h3><p>No profiles match this search. Try fewer filters, or become one of the first people to share your talent.</p><button class="btn secondary" id="empty-reset">Explore all talent</button></div>`;
@@ -355,12 +357,14 @@ async function renderBrowse(app) {
       if (reset)
         reset.onclick = () => document.getElementById("reset-filters").click();
     } catch (e) {
+      if (run !== resultsRun || !box.isConnected) return;
       box.innerHTML =
         msgHtml(e.message, "error") +
         '<button class="btn secondary" id="retry-search">Try again</button>';
       box.querySelector("#retry-search").onclick = loadResults;
     } finally {
-      box.setAttribute("aria-busy", "false");
+      if (run === resultsRun && box.isConnected)
+        box.setAttribute("aria-busy", "false");
     }
   }
 }

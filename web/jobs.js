@@ -99,7 +99,7 @@ async function renderJobs(app) {
         if (v) qs.set(k, v);
       });
       const res = await api("/api/jobs?" + qs);
-      if (id !== run || current.route !== "jobs") return;
+      if (id !== run || !box.isConnected || current.route !== "jobs") return;
       app.querySelector("#jobs-count").textContent =
         `${res.total} ${res.total === 1 ? "opportunity" : "opportunities"} found`;
       box.innerHTML = res.data.length
@@ -120,6 +120,7 @@ async function renderJobs(app) {
         load();
       });
     } catch (e) {
+      if (id !== run || !box.isConnected || current.route !== "jobs") return;
       box.innerHTML = msgHtml(e.message, "error");
     }
   }
